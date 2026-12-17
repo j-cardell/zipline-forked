@@ -74,9 +74,12 @@ export const ENVS = [
   env('urls.route', 'URLS_ROUTE', 'string', true),
   env('urls.length', 'URLS_LENGTH', 'number', true),
 
+  env('fileRequests.route', 'FILE_REQUESTS_ROUTE', 'string', true),
+
   env('features.imageCompression', 'FEATURES_IMAGE_COMPRESSION', 'boolean', true),
   env('features.robotsTxt', 'FEATURES_ROBOTS_TXT', 'boolean', true),
   env('features.healthcheck', 'FEATURES_HEALTHCHECK', 'boolean', true),
+  env('features.fileRequests', 'FEATURES_FILE_REQUESTS', 'boolean', true),
   env('features.userRegistration', 'FEATURES_USER_REGISTRATION', 'boolean', true),
   env('features.oauthRegistration', 'FEATURES_OAUTH_REGISTRATION', 'boolean', true),
   env('features.deleteOnMaxViews', 'FEATURES_DELETE_ON_MAX_VIEWS', 'boolean', true),
@@ -148,6 +151,7 @@ export const ENVS = [
 
   env('httpWebhook.onUpload', 'HTTP_WEBHOOK_ON_UPLOAD', 'string', true),
   env('httpWebhook.onShorten', 'HTTP_WEBHOOK_ON_SHORTEN', 'string', true),
+  env('httpWebhook.onFileRequest', 'HTTP_WEBHOOK_ON_FILE_REQUEST', 'string', true),
 
   env('discord.webhookUrl', 'DISCORD_WEBHOOK_URL', 'string', true),
   env('discord.username', 'DISCORD_USERNAME', 'string', true),
@@ -162,6 +166,11 @@ export const ENVS = [
   env('discord.onShorten.avatarUrl', 'DISCORD_ON_SHORTEN_AVATAR_URL', 'string', true),
   env('discord.onShorten.content', 'DISCORD_ON_SHORTEN_CONTENT', 'string', true),
   env('discord.onShorten.embed', 'DISCORD_ON_SHORTEN_EMBED', 'json', true),
+  env('discord.onFileRequest.webhookUrl', 'DISCORD_ON_FILE_REQUEST_WEBHOOK_URL', 'string', true),
+  env('discord.onFileRequest.username', 'DISCORD_ON_FILE_REQUEST_USERNAME', 'string', true),
+  env('discord.onFileRequest.avatarUrl', 'DISCORD_ON_FILE_REQUEST_AVATAR_URL', 'string', true),
+  env('discord.onFileRequest.content', 'DISCORD_ON_FILE_REQUEST_CONTENT', 'string', true),
+  env('discord.onFileRequest.embed', 'DISCORD_ON_FILE_REQUEST_EMBED', 'json', true),
 
   env('pwa.enabled', 'PWA_ENABLED', 'boolean', true),
   env('pwa.title', 'PWA_TITLE', 'string', true),

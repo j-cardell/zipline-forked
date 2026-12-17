@@ -39,9 +39,12 @@ export const DATABASE_TO_PROP = {
   urlsRoute: 'urls.route',
   urlsLength: 'urls.length',
 
+  fileRequestsRoute: 'fileRequests.route',
+
   featuresImageCompression: 'features.imageCompression',
   featuresRobotsTxt: 'features.robotsTxt',
   featuresHealthcheck: 'features.healthcheck',
+  featuresFileRequests: 'features.fileRequests',
   featuresUserRegistration: 'features.userRegistration',
   featuresOauthRegistration: 'features.oauthRegistration',
   featuresDeleteOnMaxViews: 'features.deleteOnMaxViews',
@@ -114,6 +117,7 @@ export const DATABASE_TO_PROP = {
 
   httpWebhookOnUpload: 'httpWebhook.onUpload',
   httpWebhookOnShorten: 'httpWebhook.onShorten',
+  httpWebhookOnFileRequest: 'httpWebhook.onFileRequest',
 
   discordWebhookUrl: 'discord.webhookUrl',
   discordUsername: 'discord.username',
@@ -130,6 +134,12 @@ export const DATABASE_TO_PROP = {
   discordOnShortenAvatarUrl: 'discord.onShorten.avatarUrl',
   discordOnShortenContent: 'discord.onShorten.content',
   discordOnShortenEmbed: 'discord.onShorten.embed',
+
+  discordOnFileRequestWebhookUrl: 'discord.onFileRequest.webhookUrl',
+  discordOnFileRequestUsername: 'discord.onFileRequest.username',
+  discordOnFileRequestAvatarUrl: 'discord.onFileRequest.avatarUrl',
+  discordOnFileRequestContent: 'discord.onFileRequest.content',
+  discordOnFileRequestEmbed: 'discord.onFileRequest.embed',
 
   pwaEnabled: 'pwa.enabled',
   pwaTitle: 'pwa.title',

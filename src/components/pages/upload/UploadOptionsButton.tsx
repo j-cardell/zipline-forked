@@ -3,7 +3,6 @@ import DiscordComponentEmbedBuilder from '@/components/DiscordComponentEmbedBuil
 import DomainSelect from '@/components/DomainSelect';
 import SafeTrans from '@/components/SafeTrans';
 import FolderComboboxOptions from '@/components/folders/FolderComboboxOptions';
-import { Response } from '@/lib/api/response';
 import { useFolders } from '@/lib/client/hooks/useFolders';
 import { useUploadOptionsStore, type UploadOptionsStore } from '@/lib/client/store/uploadOptions';
 import { buildFolderHierarchy } from '@/lib/folderHierarchy';
@@ -40,26 +39,32 @@ import ms from 'ms';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import useSWR from 'swr';
+import { type StoreApi, useStore } from 'zustand';
 import { useShallow } from 'zustand/shallow';
 
-export default function UploadOptionsButton({ folder, numFiles }: { folder?: string; numFiles: number }) {
-  const { t } = useTranslation(['upload', 'common']);
+export default function UploadOptionsButton({
+  requestOptions,
+  numFiles,
+}: {
+  requestOptions?: StoreApi<UploadOptionsStore>;
+  numFiles: number;
+}) {
+  const { t } = useTranslation(['upload', 'common', 'fileRequests']);
   const config = useConfig();
 
   const [opened, setOpen] = useState(false);
-  const [options, ephemeral, setOption, setEphemeral, changes, clearEphemeral, clearOptions] =
-    useUploadOptionsStore(
-      useShallow((state) => [
-        state.options,
-        state.ephemeral,
-        state.setOption,
-        state.setEphemeral,
-        state.changes,
-        state.clearEphemeral,
-        state.clearOptions,
-      ]),
-    );
+  const [options, ephemeral, setOption, setEphemeral, changes, clearEphemeral, clearOptions] = useStore(
+    requestOptions ?? useUploadOptionsStore,
+    useShallow((state) => [
+      state.options,
+      state.ephemeral,
+      state.setOption,
+      state.setEphemeral,
+      state.changes,
+      state.clearEphemeral,
+      state.clearOptions,
+    ]),
+  );
 
   const clearSettings = () => {
     clearEphemeral();
@@ -67,8 +72,7 @@ export default function UploadOptionsButton({ folder, numFiles }: { folder?: str
     setFolderSearch('');
   };
 
-  const { data: folders } = useFolders();
-  const { data: settingsData } = useSWR<Response['/api/server/public']>('/api/server/public');
+  const { data: folders } = useFolders(undefined, !requestOptions);
 
   const combobox = useCombobox();
   const [folderSearch, setFolderSearch] = useState('');
@@ -120,7 +124,7 @@ export default function UploadOptionsButton({ folder, numFiles }: { folder?: str
     ];
 
     try {
-      const maxExp = settingsData?.files?.maxExpiration ?? null;
+      const maxExp = config.files.maxExpiration ?? null;
       if (!maxExp) return opts;
 
       const maxMs = ms(String(maxExp) as any);
@@ -138,17 +142,17 @@ export default function UploadOptionsButton({ folder, numFiles }: { folder?: str
     } catch {
       return opts;
     }
-  }, [settingsData, config.files.defaultExpiration, t]);
+  }, [config.files.maxExpiration, config.files.defaultExpiration, t]);
 
   useEffect(() => {
-    if (folder) return;
+    if (requestOptions) return;
 
     // Set initial value
     if (ephemeral.folderId === null) {
       setFolderSearch(i18n.t('upload:options.folder.root'));
     }
 
-    useUploadOptionsStore.subscribe(
+    return useUploadOptionsStore.subscribe(
       (state) => state.ephemeral,
       (current) => (current.folderId === null ? setFolderSearch(i18n.t('upload:options.folder.root')) : null),
     );
@@ -158,7 +162,7 @@ export default function UploadOptionsButton({ folder, numFiles }: { folder?: str
     <>
       <Modal centered opened={opened} onClose={() => setOpen(false)} title={t('options.title')}>
         <Text size='sm' c='dimmed'>
-          {t('options.description')}
+          {requestOptions ? t('fileRequests:public.optionsDescription') : t('options.description')}
         </Text>
 
         <Stack gap='xs' my='sm'>
@@ -167,7 +171,7 @@ export default function UploadOptionsButton({ folder, numFiles }: { folder?: str
             label={
               <>
                 {t('options.deletesAt.label')}{' '}
-                {options.deletesAt !== 'default' ? (
+                {!requestOptions && options.deletesAt !== 'default' ? (
                   <Badge variant='outline' size='xs'>
                     {t('options.saved')}
                   </Badge>
@@ -185,18 +189,20 @@ export default function UploadOptionsButton({ folder, numFiles }: { folder?: str
                     components={{ b: <b /> }}
                   />
                 ) : (
-                  <SafeTrans
-                    t={t}
-                    i18nKey='options.deletesAt.setDefault'
-                    components={{ anchor: <Link to='/dashboard/admin/settings' /> }}
-                  />
+                  !requestOptions && (
+                    <SafeTrans
+                      t={t}
+                      i18nKey='options.deletesAt.setDefault'
+                      components={{ anchor: <Link to='/dashboard/admin/settings' /> }}
+                    />
+                  )
                 )}
-                {settingsData?.files?.maxExpiration ? (
+                {config.files.maxExpiration ? (
                   <div style={{ marginTop: 6, color: 'var(--mantine-color-dimmed)' }}>
                     <SafeTrans
                       t={t}
                       i18nKey='options.deletesAt.maxExpiration'
-                      values={{ value: settingsData.files.maxExpiration }}
+                      values={{ value: config.files.maxExpiration }}
                       components={{ b: <b /> }}
                     />
                   </div>
@@ -228,14 +234,14 @@ export default function UploadOptionsButton({ folder, numFiles }: { folder?: str
             label={
               <>
                 {t('options.format.label')}{' '}
-                {options.format !== 'default' ? (
+                {!requestOptions && options.format !== 'default' ? (
                   <Badge variant='outline' size='xs'>
                     {t('options.saved')}
                   </Badge>
                 ) : null}
               </>
             }
-            description={t('options.format.description')}
+            description={requestOptions ? undefined : t('options.format.description')}
             leftSection={<IconWriting size='1rem' />}
             value={options.format}
             onChange={(value) => setOption('format', (value as any) || 'default')}
@@ -263,7 +269,7 @@ export default function UploadOptionsButton({ folder, numFiles }: { folder?: str
             label={
               <>
                 {t('options.compressionFormat.label')}{' '}
-                {options.imageCompressionFormat !== 'default' ? (
+                {!requestOptions && options.imageCompressionFormat !== 'default' ? (
                   <Badge variant='outline' size='xs'>
                     {t('options.saved')}
                   </Badge>
@@ -290,7 +296,7 @@ export default function UploadOptionsButton({ folder, numFiles }: { folder?: str
             label={
               <>
                 {t('options.compression.label')}{' '}
-                {options.imageCompressionPercent ? (
+                {!requestOptions && options.imageCompressionPercent ? (
                   <Badge variant='outline' size='xs'>
                     {t('options.saved')}
                   </Badge>
@@ -309,7 +315,7 @@ export default function UploadOptionsButton({ folder, numFiles }: { folder?: str
             label={
               <>
                 {t('options.maxViews.label')}{' '}
-                {options.maxViews ? (
+                {!requestOptions && options.maxViews ? (
                   <Badge variant='outline' size='xs'>
                     {t('options.saved')}
                   </Badge>
@@ -323,105 +329,142 @@ export default function UploadOptionsButton({ folder, numFiles }: { folder?: str
             onChange={(value) => setOption('maxViews', value === '' ? null : Number(value))}
           />
 
-          <Combobox
-            store={combobox}
-            withinPortal={false}
-            onOptionSubmit={(value) => {
-              if (value === '__root__') {
-                setFolderSearch(i18n.t('upload:options.folder.root'));
-                setEphemeral('folderId', null);
-              } else {
-                const selected = folderOptions.find((f) => f.id === value);
-                setFolderSearch(selected?.path || '');
-                setEphemeral('folderId', value);
-              }
-              combobox.closeDropdown();
-            }}
-            disabled={!!folder}
-          >
-            <Combobox.Target>
-              <InputBase
-                label={t('options.folder.label')}
-                description={t('options.folder.description')}
-                rightSection={<Combobox.Chevron />}
-                leftSection={<IconFolderPlus size='1rem' />}
-                value={folderSearch}
-                onChange={(event) => {
-                  combobox.openDropdown();
-                  combobox.updateSelectedOptionIndex();
-                  setFolderSearch(event.currentTarget.value);
-                }}
-                onClick={() => {
-                  combobox.openDropdown();
-                  setFolderSearch('');
-                }}
-                onFocus={() => {
-                  combobox.openDropdown();
-                  setFolderSearch('');
-                }}
-                onBlur={() => {
-                  combobox.closeDropdown();
-                  // Restore the selected folder path when closing
-                  if (ephemeral.folderId === null) {
+          {!requestOptions && (
+            <>
+              <Combobox
+                store={combobox}
+                withinPortal={false}
+                onOptionSubmit={(value) => {
+                  if (value === '__root__') {
                     setFolderSearch(i18n.t('upload:options.folder.root'));
+                    setEphemeral('folderId', null);
                   } else {
-                    const selectedFolder = folderOptions.find((f) => f.id === ephemeral.folderId);
-                    setFolderSearch(selectedFolder?.path || '');
+                    const selected = folderOptions.find((f) => f.id === value);
+                    setFolderSearch(selected?.path || '');
+                    setEphemeral('folderId', value);
                   }
+                  combobox.closeDropdown();
                 }}
-                placeholder={t('options.folder.placeholder')}
-                rightSectionPointerEvents='none'
-              />
-            </Combobox.Target>
+              >
+                <Combobox.Target>
+                  <InputBase
+                    label={t('options.folder.label')}
+                    description={t('options.folder.description')}
+                    rightSection={<Combobox.Chevron />}
+                    leftSection={<IconFolderPlus size='1rem' />}
+                    value={folderSearch}
+                    onChange={(event) => {
+                      combobox.openDropdown();
+                      combobox.updateSelectedOptionIndex();
+                      setFolderSearch(event.currentTarget.value);
+                    }}
+                    onClick={() => {
+                      combobox.openDropdown();
+                      setFolderSearch('');
+                    }}
+                    onFocus={() => {
+                      combobox.openDropdown();
+                      setFolderSearch('');
+                    }}
+                    onBlur={() => {
+                      combobox.closeDropdown();
+                      // Restore the selected folder path when closing
+                      if (ephemeral.folderId === null) {
+                        setFolderSearch(i18n.t('upload:options.folder.root'));
+                      } else {
+                        const selectedFolder = folderOptions.find((f) => f.id === ephemeral.folderId);
+                        setFolderSearch(selectedFolder?.path || '');
+                      }
+                    }}
+                    placeholder={t('options.folder.placeholder')}
+                    rightSectionPointerEvents='none'
+                  />
+                </Combobox.Target>
 
-            <Combobox.Dropdown>
-              <FolderComboboxOptions
-                folderOptions={folderOptions}
-                searchValue={folderSearch}
-                additionalOptions={
-                  <Combobox.Option value='__root__'>{t('options.folder.root')}</Combobox.Option>
+                <Combobox.Dropdown>
+                  <FolderComboboxOptions
+                    folderOptions={folderOptions}
+                    searchValue={folderSearch}
+                    additionalOptions={
+                      <Combobox.Option value='__root__'>{t('options.folder.root')}</Combobox.Option>
+                    }
+                  />
+                </Combobox.Dropdown>
+              </Combobox>
+
+              <DomainSelect
+                label={
+                  <>
+                    {t('options.domain.label')}{' '}
+                    {options.overrides_returnDomain ? (
+                      <Badge variant='outline' size='xs'>
+                        {t('options.saved')}
+                      </Badge>
+                    ) : null}
+                  </>
                 }
+                value={options.overrides_returnDomain ?? ''}
+                onChange={(value) => setOption('overrides_returnDomain', (value as string) || null)}
+                comboboxProps={{
+                  withinPortal: true,
+                  portalProps: {
+                    style: {
+                      zIndex: 100000000,
+                    },
+                  },
+                }}
               />
-            </Combobox.Dropdown>
-          </Combobox>
 
-          <DomainSelect
-            label={
-              <>
-                {t('options.domain.label')}{' '}
-                {options.overrides_returnDomain ? (
-                  <Badge variant='outline' size='xs'>
-                    {t('options.saved')}
-                  </Badge>
-                ) : null}
-              </>
-            }
-            value={options.overrides_returnDomain ?? ''}
-            onChange={(value) => setOption('overrides_returnDomain', (value as string) || null)}
-            comboboxProps={{
-              withinPortal: true,
-              portalProps: {
-                style: {
-                  zIndex: 100000000,
-                },
-              },
-            }}
-          />
+              <TextInput
+                label={t('options.filename.label')}
+                description={t('options.filename.description')}
+                leftSection={<IconFileInfo size='1rem' />}
+                value={ephemeral.filename ?? ''}
+                onChange={(event) =>
+                  setEphemeral(
+                    'filename',
+                    event.currentTarget.value.trim() === '' ? null : event.currentTarget.value.trim(),
+                  )
+                }
+                disabled={numFiles > 1}
+              />
 
-          <TextInput
-            label={t('options.filename.label')}
-            description={t('options.filename.description')}
-            leftSection={<IconFileInfo size='1rem' />}
-            value={ephemeral.filename ?? ''}
-            onChange={(event) =>
-              setEphemeral(
-                'filename',
-                event.currentTarget.value.trim() === '' ? null : event.currentTarget.value.trim(),
-              )
-            }
-            disabled={numFiles > 1}
-          />
+              <Select
+                label={
+                  <>
+                    {t('options.discordPreview.label')}{' '}
+                    {options.discordPreviewMode !== 'default' ? (
+                      <Badge variant='outline' size='xs'>
+                        {t('options.saved')}
+                      </Badge>
+                    ) : null}
+                  </>
+                }
+                description={t('options.discordPreview.description')}
+                data={[
+                  { value: 'default', label: t('options.discordPreview.default') },
+                  { value: 'components', label: t('options.discordPreview.components') },
+                  { value: 'none', label: t('options.discordPreview.none') },
+                ]}
+                value={options.discordPreviewMode}
+                onChange={(value) =>
+                  setOption(
+                    'discordPreviewMode',
+                    (value as UploadOptionsStore['options']['discordPreviewMode']) || 'default',
+                  )
+                }
+                comboboxProps={{ withinPortal: true }}
+              />
 
+              {options.discordPreviewMode === 'components' ? (
+                <DiscordComponentEmbedBuilder
+                  value={options.discordComponentEmbed}
+                  showEnabledToggle={false}
+                  onChange={(value) => setOption('discordComponentEmbed', { ...value, enabled: true })}
+                />
+              ) : null}
+            </>
+          )}
           <PasswordInput
             label={t('options.password.label')}
             description={t('options.password.description')}
@@ -436,41 +479,6 @@ export default function UploadOptionsButton({ folder, numFiles }: { folder?: str
             }
           />
 
-          <Select
-            label={
-              <>
-                {t('options.discordPreview.label')}{' '}
-                {options.discordPreviewMode !== 'default' ? (
-                  <Badge variant='outline' size='xs'>
-                    {t('options.saved')}
-                  </Badge>
-                ) : null}
-              </>
-            }
-            description={t('options.discordPreview.description')}
-            data={[
-              { value: 'default', label: t('options.discordPreview.default') },
-              { value: 'components', label: t('options.discordPreview.components') },
-              { value: 'none', label: t('options.discordPreview.none') },
-            ]}
-            value={options.discordPreviewMode}
-            onChange={(value) =>
-              setOption(
-                'discordPreviewMode',
-                (value as UploadOptionsStore['options']['discordPreviewMode']) || 'default',
-              )
-            }
-            comboboxProps={{ withinPortal: true }}
-          />
-
-          {options.discordPreviewMode === 'components' ? (
-            <DiscordComponentEmbedBuilder
-              value={options.discordComponentEmbed}
-              showEnabledToggle={false}
-              onChange={(value) => setOption('discordComponentEmbed', { ...value, enabled: true })}
-            />
-          ) : null}
-
           <Text c='dimmed' size='sm'>
             <b>{t('options.other')}</b>
           </Text>
@@ -479,7 +487,7 @@ export default function UploadOptionsButton({ folder, numFiles }: { folder?: str
             label={
               <>
                 {t('options.originalName.label')}{' '}
-                {options.addOriginalName ? (
+                {!requestOptions && options.addOriginalName ? (
                   <Badge variant='outline' size='xs'>
                     {t('options.saved')}
                   </Badge>
@@ -496,7 +504,7 @@ export default function UploadOptionsButton({ folder, numFiles }: { folder?: str
               label={
                 <>
                   {t('options.extensionless.label')}{' '}
-                  {options.extensionless ? (
+                  {!requestOptions && options.extensionless ? (
                     <Badge variant='outline' size='xs'>
                       {t('options.saved')}
                     </Badge>

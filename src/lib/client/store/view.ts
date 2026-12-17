@@ -11,6 +11,7 @@ export type ViewStore = {
   invites: ViewType;
   folders: ViewType;
   filesGridSize: GridSize;
+  fileRequests: ViewType;
 
   setView: (type: Exclude<keyof ViewStore, 'setView' | 'setGridSize'>, value: ViewType) => void;
   setGridSize: (size: GridSize) => void;
@@ -25,6 +26,7 @@ export const useViewStore = create<ViewStore>()(
       invites: 'table',
       folders: 'table',
       filesGridSize: 'normal',
+      fileRequests: 'table',
 
       setView: (type, value) =>
         set((state) => ({

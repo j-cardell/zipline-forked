@@ -1,15 +1,23 @@
 import { ApiError } from '@/lib/api/errors';
+import { config } from '@/lib/config';
 import { db } from '@/lib/db';
-import { fileColumns, filePasswordExtra, fileRelations, fileSchema, formatFiles } from '@/lib/db/models/file';
+import {
+  fileColumns,
+  filePasswordExtra,
+  fileRelations,
+  fileSchema,
+  formatFiles,
+  isCompleteFile,
+} from '@/lib/db/models/file';
 import { getFolderWithOwner } from '@/lib/db/models/folder';
 import { getUserIdentity } from '@/lib/db/models/user';
-import { files, incompleteFiles, tags } from '@/lib/db/schema';
+import { files, tags } from '@/lib/db/schema';
 import { containsText } from '@/lib/db/utils';
 import { canInteract, canManage } from '@/lib/role';
 import { paginationQs } from '@/lib/validation';
 import { userMiddleware } from '@/server/middleware/user';
 import typedPlugin from '@/server/typedPlugin';
-import { and, eq, inArray, like, ne, notInArray, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, like, or } from 'drizzle-orm';
 import z from 'zod';
 
 const searchFieldSchema = z.enum(['name', 'originalName', 'type', 'tags', 'id']);
@@ -42,6 +50,7 @@ export default typedPlugin(
             searchQuery: z.string().optional(),
             id: z.string().optional(),
             folder: z.string().optional(),
+            fileRequest: z.string().optional(),
           }),
           response: {
             200: responseSchema,
@@ -56,8 +65,18 @@ export default typedPlugin(
         if (!user || (user.id !== req.user.id && !canInteract(req.user.role, user.role)))
           throw new ApiError(9002);
 
-        const { perpage, searchQuery, searchField, page, filter, favorite, sortBy, order, folder } =
-          req.query;
+        const {
+          perpage,
+          searchQuery,
+          searchField,
+          page,
+          filter,
+          favorite,
+          sortBy,
+          order,
+          folder,
+          fileRequest,
+        } = req.query;
 
         let folderId: string | undefined;
         if (folder) {
@@ -67,10 +86,18 @@ export default typedPlugin(
           folderId = targetFolder.id;
         }
 
-        const incompleteIds = db
-          .select({ id: sql<string>`${incompleteFiles.metadata}->'file'->>'id'` })
-          .from(incompleteFiles)
-          .where(and(eq(incompleteFiles.userId, user.id), ne(incompleteFiles.status, 'COMPLETE')));
+        let fileRequestId: string | undefined;
+        if (fileRequest) {
+          if (!config.features.fileRequests) throw new ApiError(3020);
+
+          const targetRequest = await db.query.fileRequests.findFirst({
+            columns: { id: true, userId: true },
+            where: { id: fileRequest },
+          });
+          if (!targetRequest || targetRequest.userId !== user.id) throw new ApiError(4012);
+
+          fileRequestId = targetRequest.id;
+        }
 
         let tagIds: string[] = [];
         if (searchQuery && searchField === 'tags') {
@@ -101,7 +128,8 @@ export default typedPlugin(
               : undefined,
             favorite && filter !== 'all' ? eq(file.favorite, true) : undefined,
             folderId ? eq(file.folderId, folderId) : undefined,
-            notInArray(file.id, incompleteIds),
+            fileRequestId ? eq(file.fileRequestId, fileRequestId) : undefined,
+            isCompleteFile(file, user.id),
             searchQuery && searchField !== 'tags' ? containsText(file[searchField], searchQuery) : undefined,
           )!;
 

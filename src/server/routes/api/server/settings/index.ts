@@ -7,6 +7,7 @@ import { safeConfig } from '@/lib/config/safe';
 import {
   schema as configSchema,
   discordContent,
+  fileRequestsRouteSchema,
   MIME_REGEX,
   trustedProxiesSchema,
 } from '@/lib/config/validate';
@@ -211,9 +212,12 @@ export default typedPlugin(
               ),
             urlsLength: z.number().int().min(1).max(64),
 
+            fileRequestsRoute: fileRequestsRouteSchema,
+
             featuresImageCompression: z.boolean(),
             featuresRobotsTxt: z.boolean(),
             featuresHealthcheck: z.boolean(),
+            featuresFileRequests: z.boolean(),
             featuresUserRegistration: z.boolean(),
             featuresOauthRegistration: z.boolean(),
             featuresDeleteOnMaxViews: z.boolean(),
@@ -358,6 +362,7 @@ export default typedPlugin(
 
             httpWebhookOnUpload: z.url().nullable(),
             httpWebhookOnShorten: z.url().nullable(),
+            httpWebhookOnFileRequest: z.url().nullable(),
 
             discordWebhookUrl: z.url().nullable(),
             discordUsername: z.string().nullable(),
@@ -374,6 +379,12 @@ export default typedPlugin(
             discordOnShortenAvatarUrl: z.url().nullable(),
             discordOnShortenContent: z.string().nullable(),
             discordOnShortenEmbed: discordEmbed,
+
+            discordOnFileRequestWebhookUrl: z.url().nullable(),
+            discordOnFileRequestUsername: z.string().nullable(),
+            discordOnFileRequestAvatarUrl: z.url().nullable(),
+            discordOnFileRequestContent: z.string().nullable(),
+            discordOnFileRequestEmbed: discordEmbed,
 
             pwaEnabled: z.boolean(),
             pwaTitle: z.string(),

@@ -295,5 +295,6 @@ export async function createZipShare(files: File[], zipName: string) {
 export function mutateFiles() {
   mutate('/api/user/recent');
   mutate('/api/user/stats');
+  mutate('/api/user/file-requests');
   mutate(() => true, undefined, { revalidate: true });
 }

@@ -72,7 +72,7 @@ export default function FileModal({
 
   const [editFileOpen, setEditFileOpen] = useState(false);
 
-  const tagsEditor = useFileTags(file, open, user);
+  const tagsEditor = useFileTags(file, open, user, !reduce);
 
   const [goPrev, goNext, hasPrev, hasNext] = useFileNavStore(
     useShallow((state) => {

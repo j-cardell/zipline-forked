@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { hasZodFastifySchemaValidationErrors, isResponseSerializationError } from 'fastify-type-provider-zod';
 
 export function registerHandlers(server: FastifyInstance, mode: string) {
-  server.setNotFoundHandler((req, res) => {
+  server.setNotFoundHandler(async (req, res) => {
     if (mode === 'development' && server.vite)
       return res.status(404).send({
         message: `Route ${req.method}:${req.url} not found`,

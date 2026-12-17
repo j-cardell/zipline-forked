@@ -69,6 +69,9 @@ export const API_ERRORS = {
   1068: "Couldn't find current password for this account",
   1069: 'TOTP is already enabled',
   1070: "You don't own this passkey",
+  1073: 'File request is closed',
+  1074: 'File request limit exceeded',
+  1075: 'File type is not accepted by this request',
 
   // 2xxx, session errors
   2000: 'Invalid login session',
@@ -98,6 +101,7 @@ export const API_ERRORS = {
   3017: 'OAuth login is not allowed for this account',
   3018: 'Invalid access token provided.',
   3019: 'You cannot modify this user',
+  3020: 'File requests are disabled',
 
   // 4xxx, not founds
   4000: 'File not found',
@@ -112,6 +116,7 @@ export const API_ERRORS = {
   4009: 'User not found',
   4010: 'No settings table found',
   4011: 'Thumbnails task not found',
+  4012: 'File request not found',
 
   // 5xxx, constraint
   5000: 'File size exceeds the configured limit',

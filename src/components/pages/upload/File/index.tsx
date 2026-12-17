@@ -30,12 +30,12 @@ import DropzoneFile from './DropzoneFile';
 
 const initialVisible = 24;
 
-export default function UploadFile({ title, folder }: { title?: string; folder?: string }) {
+export default function UploadFile({ title }: { title?: string }) {
   const { t } = useTranslation('upload');
   const theme = useMantineTheme();
   const colorScheme = useColorScheme();
   const config = useConfig();
-  const { files, setFiles, progress, loading, upload } = useFileUpload();
+  const { files, setFiles, progress, loading, upload, requestOptions, hideOptions } = useFileUpload();
   const [visibleCount, setVisibleCount] = useState(initialVisible);
 
   const isMac = typeof navigator !== 'undefined' && navigator.userAgent.includes('Macintosh');
@@ -72,7 +72,7 @@ export default function UploadFile({ title, folder }: { title?: string; folder?:
       <Group gap='sm'>
         <Title order={1}>{title ?? t('file.title')}</Title>
 
-        {!folder && (
+        {!requestOptions && (
           <Button
             variant='outline'
             size='compact-sm'
@@ -217,7 +217,7 @@ export default function UploadFile({ title, folder }: { title?: string; folder?:
         >
           {t('actions.clearAll')}
         </Button>
-        <UploadOptionsButton folder={folder} numFiles={files.length} />
+        {!hideOptions && <UploadOptionsButton requestOptions={requestOptions} numFiles={files.length} />}
         <Button
           variant='outline'
           leftSection={<IconUpload size='1rem' />}

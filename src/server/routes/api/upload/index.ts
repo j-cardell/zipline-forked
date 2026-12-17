@@ -5,6 +5,7 @@ import {
   getDomain,
   getExtension,
   getFilename,
+  getUploadContext,
   isExtensionDisabled,
   resolveUploadMimetype,
 } from '@/lib/api/upload';
@@ -14,10 +15,9 @@ import { config } from '@/lib/config';
 import { hashPassword } from '@/lib/crypto';
 import { datasource } from '@/lib/datasource';
 import { db } from '@/lib/db';
-import { lockFiles, removeFiles, type FileInsert } from '@/lib/db/models/file';
-import { getFolderMetadata } from '@/lib/db/models/folder';
-import { getUser } from '@/lib/db/models/user';
-import { files, users } from '@/lib/db/schema';
+import { lockFiles, removeFiles } from '@/lib/db/models/file';
+import { tagFileRequestUploads, validateFileRequestUpload } from '@/lib/db/models/fileRequest';
+import { files } from '@/lib/db/schema';
 import { sanitizeFilename } from '@/lib/fs';
 import { removeGps } from '@/lib/gps';
 import { log } from '@/lib/logger';
@@ -29,7 +29,7 @@ import { onUpload } from '@/lib/webhooks';
 import { userMiddleware } from '@/server/middleware/user';
 import typedPlugin from '@/server/typedPlugin';
 import { SavedMultipartFile } from '@fastify/multipart';
-import { eq, getColumns } from 'drizzle-orm';
+import { getColumns, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 
 export type ApiUploadResponse = {
@@ -101,14 +101,7 @@ export default typedPlugin(
 
         if (options.partial) throw new ApiError(1001, 'bad options, receieved: partial upload');
 
-        let folder = null;
-        if (options.folder) {
-          folder = await getFolderMetadata(options.folder);
-          if (!folder) throw new ApiError(4001);
-
-          const ownsFolder = req.user ? folder.userId === req.user.id : false;
-          if (!ownsFolder && !folder.allowUploads) throw new ApiError(req.user ? 3011 : 3002);
-        }
+        const { fileRequest, fileData, quotaUser, webhook } = await getUploadContext(options, req.user);
 
         let multipartFiles: SavedMultipartFile[] = [];
         try {
@@ -127,13 +120,7 @@ export default typedPlugin(
 
         const totalFileSize = multipartFiles.reduce((acc, x) => acc + x.file.bytesRead, 0);
 
-        // use quota of user if anonymous
-        let quotaUser = req.user ? req.user : null;
-        if (!quotaUser && folder?.userId) quotaUser = await getUser(folder.userId);
-
-        const quotaCheck = await checkQuota(quotaUser, totalFileSize, multipartFiles.length);
-        if (quotaCheck !== true)
-          throw new ApiError(5002, typeof quotaCheck === 'string' ? quotaCheck : undefined);
+        await checkQuota(quotaUser, totalFileSize, multipartFiles.length);
 
         const response: ApiUploadResponse = {
           files: [],
@@ -198,7 +185,7 @@ export default typedPlugin(
         }
 
         // todo: maybe make configurable?
-        const prepared = await mapConcurrent(filesBefore, 4, async (item, i) => {
+        const uploads = await mapConcurrent(filesBefore, 4, async (item, i) => {
           const { file, extension, mimetype, originalName } = item;
 
           // compress the image if requested
@@ -242,46 +229,30 @@ export default typedPlugin(
           };
         });
 
-        let password: string | undefined;
-        if (options.password) password = await hashPassword(options.password);
-        const uploads = prepared.map((item) => {
-          const { file, extension, mimetype, size, compressed, removedGps, originalName } = item;
-
-          const data: Omit<FileInsert, 'name'> = {
-            size,
-            type: mimetype,
-            userId: req.user ? req.user.id : options.folder ? folder?.userId : undefined,
-          };
-
-          if (!req.user && folder) data.anonymous = true;
-
-          if (options.maxViews) data.maxViews = options.maxViews;
-          if (options.discordPreviewMode) data.discordPreviewMode = options.discordPreviewMode;
-          if (options.discordComponentEmbed) data.discordComponentEmbed = options.discordComponentEmbed;
-          if (password) data.password = password;
-          if (folder) data.folderId = folder.id;
-          if (originalName) data.originalName = originalName;
-
-          data.deletesAt = options.deletesAt && options.deletesAt !== 'never' ? options.deletesAt : null;
-
-          return { compressed, data, extension, file, removedGps, size };
-        });
+        const password = options.password ? await hashPassword(options.password) : undefined;
+        const deletesAt = options.deletesAt && options.deletesAt !== 'never' ? options.deletesAt : null;
 
         const fileUploads = await db.transaction(async (tx) => {
           await lockFiles(tx);
 
-          if (quotaUser?.quota) {
-            await tx.select({ id: users.id }).from(users).where(eq(users.id, quotaUser.id)).for('update');
-
-            const quotaCheck = await checkQuota(
-              quotaUser,
-              uploads.reduce((total, upload) => total + upload.size, 0),
-              uploads.length,
+          if (options.fileRequest) {
+            await validateFileRequestUpload(
+              options.fileRequest,
+              uploads.map((item) => ({
+                size: item.size,
+                type: item.mimetype,
+                filename: item.file.filename,
+              })),
               tx,
             );
-            if (quotaCheck !== true)
-              throw new ApiError(5002, typeof quotaCheck === 'string' ? quotaCheck : undefined);
           }
+
+          await checkQuota(
+            quotaUser,
+            uploads.reduce((total, upload) => total + upload.size, 0),
+            uploads.length,
+            tx,
+          );
 
           const created = [];
           for (const [i, upload] of uploads.entries()) {
@@ -300,18 +271,27 @@ export default typedPlugin(
 
             const [file] = await tx
               .insert(files)
-              .values({ ...upload.data, name: `${fileName}${upload.extension}` })
+              .values({
+                ...fileData,
+                name: `${fileName}${upload.extension}`,
+                type: upload.mimetype,
+                size: upload.size,
+                originalName: upload.originalName,
+                password,
+                deletesAt,
+              })
               .returning(uploadFileColumns);
             if (!file) throw new ApiError(9005);
             created.push(file);
           }
 
+          if (fileRequest) await tagFileRequestUploads(fileRequest, created, tx);
+
           return created;
         });
 
         const storedFiles = new Set<string>();
-
-        response.files = await mapConcurrent(uploads, 4, async (upload, uploadIndex) => {
+        const storeFile = async (upload: (typeof uploads)[number], uploadIndex: number) => {
           const { compressed, extension, file, removedGps } = upload;
           const fileUpload = fileUploads[uploadIndex];
 
@@ -345,39 +325,50 @@ export default typedPlugin(
           };
 
           logger.info(
-            `${req.user ? req.user.username : '[anonymous folder upload]'} uploaded ${fileUpload.name}`,
+            `${fileRequest ? '[file request upload]' : req.user.username} uploaded ${fileUpload.name}`,
             { size: bytes(fileUpload.size), ip: req.ip },
           );
 
-          onUpload(config, {
-            user: req.user ?? {
-              id: 'anonymous',
-              username: 'anonymous',
-              createdAt: new Date(),
-              updatedAt: new Date(),
-              role: 'USER',
-            },
-            file: { ...fileUpload, thumbnail: null, tags: [] },
-            link: {
-              raw: `${domain}${formatRootUrl('/raw', fileUpload.name)}`,
-              returned: responseUrl,
-            },
-          });
-
-          return responseFile;
-        }).catch(async (error) => {
-          const failedIds = fileUploads.filter((file) => !storedFiles.has(file.id)).map((file) => file.id);
-
-          try {
-            await removeFiles(failedIds);
-          } catch (cleanupError) {
-            logger.error('failed to remove unsuccessful upload records', {
-              files: failedIds,
-              error: cleanupError,
+          if (webhook) {
+            onUpload(config, {
+              ...webhook,
+              file: { ...fileUpload, thumbnail: null, tags: [] },
+              link: {
+                raw: `${domain}${formatRootUrl('/raw', fileUpload.name)}`,
+                returned: responseUrl,
+              },
             });
           }
-          throw error;
-        });
+
+          return responseFile;
+        };
+
+        response.files = await db
+          .transaction(async (tx) => {
+            const ids = fileUploads.map((file) => file.id);
+            const reserved = await tx
+              .select({ id: files.id, name: files.name })
+              .from(files)
+              .where(inArray(files.id, ids))
+              .for('update');
+            const names = new Map(reserved.map((file) => [file.id, file.name]));
+            if (fileUploads.some((file) => names.get(file.id) !== file.name)) throw new ApiError(4000);
+
+            return mapConcurrent(uploads, 4, storeFile);
+          })
+          .catch(async (error) => {
+            const failedIds = fileUploads.filter((file) => !storedFiles.has(file.id)).map((file) => file.id);
+
+            try {
+              await removeFiles(failedIds);
+            } catch (cleanupError) {
+              logger.error('failed to remove unsuccessful upload records', {
+                files: failedIds,
+                error: cleanupError,
+              });
+            }
+            throw error;
+          });
 
         if (options.noJson)
           return res

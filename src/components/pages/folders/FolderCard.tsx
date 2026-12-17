@@ -1,3 +1,4 @@
+import { useConfig } from '@/components/ConfigProvider';
 import RelativeDate from '@/components/RelativeDate';
 import { Folder } from '@/lib/db/models/folder';
 import { ActionIcon, Anchor, Card, Group, Menu, Stack, Text } from '@mantine/core';
@@ -5,6 +6,7 @@ import { useClipboard } from '@mantine/hooks';
 import {
   IconCopy,
   IconDots,
+  IconFileArrowRight,
   IconFileZip,
   IconFolder,
   IconFolderOpen,
@@ -12,13 +14,12 @@ import {
   IconLock,
   IconLockOpen,
   IconPencil,
-  IconShare,
-  IconShareOff,
   IconTrashFilled,
 } from '@tabler/icons-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { copyFolderUrl, editFolderUploads, editFolderVisibility } from './actions';
+import { useNavigate } from 'react-router-dom';
+import { copyFolderUrl, editFolderVisibility } from './actions';
 import DeleteFolderModal from './modals/DeleteFolderModal';
 import EditFolderNameModal from './modals/EditFolderNameModal';
 import MoveFolderModal from './modals/MoveFolderModal';
@@ -33,7 +34,9 @@ export default function FolderCard({
   onNavigate?: (folderId: string | null) => void;
 }) {
   const { t } = useTranslation(['folders', 'common']);
+  const config = useConfig();
   const clipboard = useClipboard();
+  const navigate = useNavigate();
 
   const [viewOpen, setViewOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -105,12 +108,14 @@ export default function FolderCard({
                 >
                   {folder.public ? t('menu.makePrivate') : t('menu.makePublic')}
                 </Menu.Item>
-                <Menu.Item
-                  leftSection={folder.public ? <IconShareOff size='1rem' /> : <IconShare size='1rem' />}
-                  onClick={withoutPropagation(() => editFolderUploads(folder, !folder.allowUploads))}
-                >
-                  {folder.allowUploads ? t('menu.disallowUploads') : t('menu.allowUploads')}
-                </Menu.Item>
+                {config.features.fileRequests && (
+                  <Menu.Item
+                    leftSection={<IconFileArrowRight size='1rem' />}
+                    onClick={withoutPropagation(() => navigate(`/dashboard/requests?folder=${folder.id}`))}
+                  >
+                    {t('menu.createFileRequest')}
+                  </Menu.Item>
+                )}
                 <Menu.Item
                   leftSection={<IconPencil size='1rem' />}
                   onClick={withoutPropagation(() => setEditOpen(true))}

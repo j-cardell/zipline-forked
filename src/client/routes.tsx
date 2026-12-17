@@ -63,6 +63,7 @@ export const router = createBrowserRouter([
                   { path: 'shares', lazy: () => import('./pages/dashboard/shares') },
                   { path: 'folders/*', lazy: () => import('./pages/dashboard/folders') },
                   { path: 'urls', lazy: () => import('./pages/dashboard/urls') },
+                  { path: 'requests', lazy: () => import('./pages/dashboard/requests') },
                   { path: 'upload/file', lazy: () => import('./pages/dashboard/upload/file') },
                   { path: 'upload/text', lazy: () => import('./pages/dashboard/upload/text') },
                   { path: 'upload/import-dir', lazy: () => import('./pages/dashboard/upload/import-dir') },
@@ -91,6 +92,10 @@ export const router = createBrowserRouter([
                 ],
               },
             ],
+          },
+          {
+            path: ':route/:id',
+            lazy: () => import('./pages/request/[id]'),
           },
           {
             path: 'folder/:id',

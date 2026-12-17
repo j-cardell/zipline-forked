@@ -1,6 +1,16 @@
 import { ApiError } from '@/lib/api/errors';
 import { db } from '@/lib/db';
-import { files, folders, invites, metrics, thumbnails, urls, users, zipline } from '@/lib/db/schema';
+import {
+  fileRequests,
+  files,
+  folders,
+  invites,
+  metrics,
+  thumbnails,
+  urls,
+  users,
+  zipline,
+} from '@/lib/db/schema';
 import { Export4, export4Schema } from '@/lib/import/version4/validateExport';
 import { log } from '@/lib/logger';
 import { administratorMiddleware } from '@/server/middleware/administrator';
@@ -17,6 +27,7 @@ const exportCountsSchema = z.object({
   files: z.number(),
   urls: z.number(),
   folders: z.number(),
+  fileRequests: z.number(),
   invites: z.number(),
   thumbnails: z.number(),
   metrics: z.number(),
@@ -52,22 +63,32 @@ export default typedPlugin(
         if (req.user.role !== 'SUPERADMIN') throw new ApiError(3015);
 
         if (req.query.counts) {
-          const [userCount, fileCount, urlCount, folderCount, inviteCount, thumbnailCount, metricCount] =
-            await Promise.all([
-              db.$count(users),
-              db.$count(files),
-              db.$count(urls),
-              db.$count(folders),
-              db.$count(invites),
-              db.$count(thumbnails),
-              db.$count(metrics),
-            ]);
+          const [
+            userCount,
+            fileCount,
+            urlCount,
+            folderCount,
+            requestCount,
+            inviteCount,
+            thumbnailCount,
+            metricCount,
+          ] = await Promise.all([
+            db.$count(users),
+            db.$count(files),
+            db.$count(urls),
+            db.$count(folders),
+            db.$count(fileRequests),
+            db.$count(invites),
+            db.$count(thumbnails),
+            db.$count(metrics),
+          ]);
 
           return res.send({
             users: userCount,
             files: fileCount,
             urls: urlCount,
             folders: folderCount,
+            fileRequests: requestCount,
             invites: inviteCount,
             thumbnails: thumbnailCount,
             metrics: metricCount,
@@ -198,7 +219,6 @@ export default typedPlugin(
               id: folder.id,
               name: folder.name,
               public: folder.public,
-              allowUploads: folder.allowUploads,
               userId: folder.userId,
               files: folder.files.map((file) => file.id),
               parentId: folder.parentId,
@@ -251,6 +271,7 @@ export default typedPlugin(
             name: file.name,
             size: file.size,
             favorite: file.favorite,
+            anonymous: file.anonymous,
             originalName: file.originalName,
             type: file.type,
             views: file.views,
@@ -258,10 +279,37 @@ export default typedPlugin(
             password: file.password,
             discordPreviewMode: file.discordPreviewMode,
             discordComponentEmbed: file.discordComponentEmbed,
+            uploaderName: file.uploaderName,
+            uploaderNote: file.uploaderNote,
+            fileRequestId: file.fileRequestId,
             userId: file.userId,
             folderId: file.folderId,
           });
         }
+
+        const fileRequestRows = await db.select().from(fileRequests);
+        export4.data.fileRequests = fileRequestRows.map((request) => ({
+          createdAt: request.createdAt.toISOString(),
+          id: request.id,
+          name: request.name,
+          vanity: request.vanity,
+          description: request.description,
+          enabled: request.enabled,
+          showReceivedFiles: request.showReceivedFiles,
+          allowUploaderInfo: request.allowUploaderInfo,
+          allowUploadOptions: request.allowUploadOptions,
+          discordPreviewMode: request.discordPreviewMode,
+          discordComponentEmbed: request.discordComponentEmbed,
+          password: request.password,
+          expiresAt: request.expiresAt ? request.expiresAt.toISOString() : null,
+          maxFiles: request.maxFiles,
+          maxBytes: request.maxBytes,
+          closeAtBytes: request.closeAtBytes,
+          allowedTypes: request.allowedTypes,
+          tagIds: request.tagIds,
+          folderId: request.folderId,
+          userId: request.userId,
+        }));
 
         const thumbnailRows = await db.select().from(thumbnails);
 

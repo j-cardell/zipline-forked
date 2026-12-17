@@ -93,7 +93,7 @@ export default function FileViewer({
   const warnDeletion = useSettingsStore((state) => state.settings.warnDeletion);
   const fileNavButtons = useSettingsStore((state) => state.settings.fileNavButtons);
 
-  const tagsEditor = useFileTags(file, open, user);
+  const tagsEditor = useFileTags(file, open, user, !reduce);
 
   const [shareOpen, setShareOpen] = useState(false);
   const [editFileOpen, setEditFileOpen] = useState(false);

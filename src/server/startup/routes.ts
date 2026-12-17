@@ -5,6 +5,7 @@ import { formatRootUrl } from '@/lib/url';
 import { eq, or } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import loadRoutes from '../routes';
+import { fileRequestsRoute } from '../routes/fileRequests.dy';
 import { filesRoute } from '../routes/files.dy';
 import { urlsRoute } from '../routes/urls.dy';
 
@@ -51,9 +52,11 @@ export async function registerRoutes(server: FastifyInstance, mode: string) {
   await Promise.all(routePlugins.map((route) => server.register(route)));
 
   if (mode === 'production') {
+    server.get(`${config.fileRequests.route}/:id`, fileRequestsRoute);
     server.serveIndex('/dashboard*');
     server.serveIndex('/auth*');
     server.serveIndex('/folder*');
+    server.serveIndex(`${config.fileRequests.route}*`);
   }
 
   server.get('/', (_, res) => res.redirect('/dashboard', 301));

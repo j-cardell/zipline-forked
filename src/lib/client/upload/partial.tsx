@@ -55,7 +55,7 @@ export async function uploadPartialFiles(
     options,
     ephemeral,
     config,
-    folder,
+    fileRequest,
   }: UploadHandlers &
     UploadHeadersOptions & {
       config: SafeConfig;
@@ -130,7 +130,7 @@ export async function uploadPartialFiles(
             req.addEventListener('abort', () => reject(new Error(i18n.t('upload:errors.network'))));
 
             req.open('POST', '/api/upload/partial');
-            applyUploadHeaders(req, { options, ephemeral, folder });
+            applyUploadHeaders(req, { options, ephemeral, fileRequest });
 
             token && req.setRequestHeader('x-zipline-p-token', token);
             req.setRequestHeader('x-zipline-p-filename', encodeURIComponent(file.name));

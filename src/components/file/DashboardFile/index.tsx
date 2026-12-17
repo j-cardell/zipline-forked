@@ -55,7 +55,7 @@ export default function DashboardFile({
 
       <FileContextMenu file={file} reduce={reduce} user={id} onView={handleView} onDelete={onDelete}>
         <Card shadow='md' radius='md' p={0} className={styles.file}>
-          <DashboardFileType key={file.id} file={file} />
+          <DashboardFileType key={file.id} file={file} disablePreview={reduce && !!file.maxViews} />
         </Card>
       </FileContextMenu>
     </div>

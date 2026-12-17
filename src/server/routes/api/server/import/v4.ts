@@ -1,8 +1,10 @@
 import { ApiError } from '@/lib/api/errors';
 import { createToken } from '@/lib/crypto';
 import { db } from '@/lib/db';
+import { fileRequestIdentifierExists, findFileRequestBySlug } from '@/lib/db/models/fileRequest';
 import { createUrlId, lockUrls, urlIdentifiersExist } from '@/lib/db/models/url';
 import {
+  fileRequests,
   files,
   filesToTags,
   folders,
@@ -15,6 +17,7 @@ import {
   userQuotas,
   users,
 } from '@/lib/db/schema';
+import { isValidFileRequestVanity, normalizeAllowedTypes } from '@/lib/fileRequestTypes';
 import { sanitizeFilename } from '@/lib/fs';
 import { export4Schema } from '@/lib/import/version4/validateExport';
 import { log } from '@/lib/logger';
@@ -35,6 +38,7 @@ const serverImportSchema = z.object({
     quotas: z.number(),
     passkeys: z.number(),
     folders: z.number(),
+    fileRequests: z.number(),
     files: z.number(),
     tags: z.number(),
     urls: z.number(),
@@ -42,6 +46,13 @@ const serverImportSchema = z.object({
     metrics: z.number(),
   }),
 });
+
+type ImportedRecords = Record<string, { id: string; userId: string }>;
+
+function ownedId(records: ImportedRecords, id: string | null | undefined, userId: string) {
+  const record = id ? records[id] : undefined;
+  return record?.userId === userId ? record.id : null;
+}
 
 const logger = log('api').c('server').c('import').c('v4');
 
@@ -284,7 +295,8 @@ export default typedPlugin(
 
         logger.debug('imported passkeys', { passkeys: importedPasskeys });
 
-        const importedFolders: Record<string, string> = {};
+        const importedFolders: ImportedRecords = {};
+        let folderCount = 0;
         const folderParentMap: Record<string, string> = {};
 
         for (const folder of export4.data.folders) {
@@ -305,6 +317,7 @@ export default typedPlugin(
             .limit(1);
 
           if (existing) {
+            if (existing.id === folder.id) importedFolders[folder.id] = { id: existing.id, userId };
             logger.warn('folder already exists, skipping importing', {
               id: folder.id,
               conflict: existing.id,
@@ -318,14 +331,14 @@ export default typedPlugin(
             .values({
               userId,
               name: folder.name,
-              allowUploads: folder.allowUploads,
               public: folder.public,
               createdAt: new Date(folder.createdAt),
             })
             .returning({ id: folders.id });
           if (!created) throw new ApiError(9005);
 
-          importedFolders[folder.id] = created.id;
+          importedFolders[folder.id] = { id: created.id, userId };
+          folderCount++;
 
           if (folder.parentId) {
             folderParentMap[folder.id] = folder.parentId;
@@ -333,14 +346,14 @@ export default typedPlugin(
         }
 
         for (const [oldFolderId, oldParentId] of Object.entries(folderParentMap)) {
-          const newFolderId = importedFolders[oldFolderId];
-          const newParentId = importedFolders[oldParentId];
+          const folder = importedFolders[oldFolderId];
+          const newParentId = ownedId(importedFolders, oldParentId, folder.userId);
 
-          if (newFolderId && newParentId) {
+          if (newParentId) {
             const [updated] = await db
               .update(folders)
               .set({ parentId: newParentId })
-              .where(eq(folders.id, newFolderId))
+              .where(eq(folders.id, folder.id))
               .returning({ id: folders.id });
             if (!updated) throw new ApiError(9005);
           } else {
@@ -353,7 +366,60 @@ export default typedPlugin(
 
         logger.debug('imported folders', { folders: importedFolders });
 
-        const importedFiles: Record<string, string> = {};
+        const requestOwners = new Map<string, string>();
+        const importedFileRequests: NonNullable<typeof export4.data.fileRequests> = [];
+
+        for (const request of export4.data.fileRequests ?? []) {
+          const userId = importedUsers[request.userId];
+          if (!userId) {
+            logger.warn('failed to find user for file request, skipping', {
+              fileRequest: request.id,
+              user: request.userId,
+            });
+            continue;
+          }
+
+          const existing = await findFileRequestBySlug(request.id);
+          if (existing) {
+            if (existing.id === request.id && existing.userId === userId)
+              requestOwners.set(request.id, userId);
+            logger.warn('file request identifier already exists, skipping importing', {
+              id: request.id,
+              conflict: existing.id,
+            });
+            continue;
+          }
+
+          let vanity = request.vanity || null;
+          if (vanity && (!isValidFileRequestVanity(vanity) || (await fileRequestIdentifierExists(vanity)))) {
+            logger.warn('file request vanity is invalid or already exists, skipping vanity', {
+              id: request.id,
+            });
+            vanity = null;
+          }
+
+          const [created] = await db
+            .insert(fileRequests)
+            .values({
+              ...request,
+              userId,
+              vanity,
+              folderId: ownedId(importedFolders, request.folderId, userId),
+              expiresAt: request.expiresAt ? new Date(request.expiresAt) : null,
+              createdAt: new Date(request.createdAt),
+              allowedTypes: normalizeAllowedTypes(request.allowedTypes ?? []),
+              tagIds: [],
+            })
+            .returning({ id: fileRequests.id });
+          if (!created) throw new ApiError(9005);
+
+          requestOwners.set(created.id, userId);
+          importedFileRequests.push(request);
+        }
+
+        logger.debug('imported file requests', { count: importedFileRequests.length });
+
+        const importedFiles: ImportedRecords = {};
 
         for (const file of export4.data.files) {
           const userId = importedUsers[file.userId ?? ''];
@@ -381,7 +447,11 @@ export default typedPlugin(
             continue;
           }
 
-          const folderId = file.folderId ? importedFolders[file.folderId] : null;
+          const folderId = ownedId(importedFolders, file.folderId, userId);
+          const fileRequestId =
+            file.fileRequestId && requestOwners.get(file.fileRequestId) === userId
+              ? file.fileRequestId
+              : null;
 
           let sanitizedFilename = sanitizeFilename(file.name);
           if (!sanitizedFilename) {
@@ -400,6 +470,10 @@ export default typedPlugin(
               size: file.size,
               type: file.type,
               folderId,
+              fileRequestId,
+              anonymous: file.anonymous,
+              uploaderName: file.uploaderName ?? null,
+              uploaderNote: file.uploaderNote ?? null,
               originalName: file.originalName ?? null,
               maxViews: file.maxViews ?? null,
               views: file.views ?? 0,
@@ -413,12 +487,13 @@ export default typedPlugin(
             .returning({ id: files.id });
           if (!created) throw new ApiError(9005);
 
-          importedFiles[file.id] = created.id;
+          importedFiles[file.id] = { id: created.id, userId };
         }
 
         logger.debug('imported files', { files: importedFiles });
 
-        const importedTags: Record<string, string> = {};
+        const importedTags: ImportedRecords = {};
+        let tagCount = 0;
 
         for (const tag of export4.data.userTags) {
           const userId = tag.userId ? importedUsers[tag.userId] : undefined;
@@ -430,52 +505,70 @@ export default typedPlugin(
           }
 
           const [existing] = await db
-            .select({ id: tags.id })
+            .select({ id: tags.id, userId: tags.userId })
             .from(tags)
-            .where(
-              and(
-                eq(tags.name, tag.name),
-                eq(tags.userId, userId),
-                eq(tags.createdAt, new Date(tag.createdAt)),
-              ),
-            )
+            .where(eq(tags.name, tag.name))
             .limit(1);
 
-          if (existing) {
-            logger.warn('tag already exists, skipping importing', {
+          if (existing && existing.userId !== userId) {
+            logger.warn('tag name already exists for another user, skipping importing', {
               id: tag.id,
               conflict: existing.id,
             });
-
             continue;
           }
 
           const fileIds = tag.files.flatMap((fileId) => {
-            const importedFileId = importedFiles[fileId];
+            const importedFileId = ownedId(importedFiles, fileId, userId);
             if (importedFileId) return [importedFileId];
 
             logger.warn('tag file was not imported, skipping relation', { tag: tag.id, file: fileId });
             return [];
           });
 
-          const created = await db.transaction(async (tx) => {
-            const [created] = await tx
-              .insert(tags)
-              .values({ name: tag.name, color: tag.color ?? '#000000', userId })
-              .returning({ id: tags.id });
-            if (!created) throw new ApiError(9005);
-
-            if (fileIds.length) {
-              await tx.insert(filesToTags).values(fileIds.map((fileId) => ({ fileId, tagId: created.id })));
+          const tagId = await db.transaction(async (tx) => {
+            let id = existing?.id;
+            if (!id) {
+              const [created] = await tx
+                .insert(tags)
+                .values({
+                  name: tag.name,
+                  color: tag.color ?? '#000000',
+                  userId,
+                  createdAt: new Date(tag.createdAt),
+                })
+                .returning({ id: tags.id });
+              if (!created) throw new ApiError(9005);
+              id = created.id;
             }
 
-            return created;
+            if (fileIds.length) {
+              await tx.insert(filesToTags).values(fileIds.map((fileId) => ({ fileId, tagId: id })));
+            }
+
+            return id;
           });
 
-          importedTags[tag.id] = created.id;
+          importedTags[tag.id] = { id: tagId, userId };
+          if (!existing) tagCount++;
         }
 
-        logger.debug('imported tags', { tags: importedTags });
+        logger.debug('imported tags', { count: tagCount });
+
+        for (const request of importedFileRequests) {
+          if (!request.tagIds?.length) continue;
+
+          const userId = importedUsers[request.userId];
+          const mappedTagIds = request.tagIds
+            .map((oldId) => ownedId(importedTags, oldId, userId))
+            .filter((id) => id !== null);
+          if (mappedTagIds.length) {
+            await db
+              .update(fileRequests)
+              .set({ tagIds: mappedTagIds })
+              .where(eq(fileRequests.id, request.id));
+          }
+        }
 
         const importedUrls: Record<string, string> = {};
 
@@ -592,9 +685,10 @@ export default typedPlugin(
             oauthProviders: Object.keys(importedOauthProviders).length,
             quotas: Object.keys(importedQuotas).length,
             passkeys: Object.keys(importedPasskeys).length,
-            folders: Object.keys(importedFolders).length,
+            folders: folderCount,
+            fileRequests: importedFileRequests.length,
             files: Object.keys(importedFiles).length,
-            tags: Object.keys(importedTags).length,
+            tags: tagCount,
             urls: Object.keys(importedUrls).length,
             invites: Object.keys(importedInvites).length,
             metrics: metricCount,

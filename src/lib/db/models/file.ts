@@ -1,9 +1,9 @@
 import { config } from '@/lib/config';
 import { db, type DbClient } from '@/lib/db';
-import { files } from '@/lib/db/schema';
+import { files, incompleteFiles } from '@/lib/db/schema';
 import { isThumbnail } from '@/lib/fs';
 import { formatRootUrl } from '@/lib/url';
-import { and, eq, getColumns, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, eq, getColumns, inArray, isNotNull, ne, notInArray, sql } from 'drizzle-orm';
 import { createSelectSchema } from 'drizzle-orm/zod';
 import { z } from 'zod';
 import { tagColumns, tagSchema } from './tag';
@@ -11,9 +11,14 @@ import { tagColumns, tagSchema } from './tag';
 export type FileInsert = typeof files.$inferInsert;
 export type FileUpdate = Partial<Omit<FileInsert, 'id' | 'createdAt' | 'updatedAt'>>;
 
-export const fileColumns = { userId: false, password: false } as const;
+export const fileColumns = { userId: false, password: false, fileRequestId: false } as const;
 
-const { password: _password, userId: _userId, ...fileDeleteColumns } = getColumns(files);
+const {
+  password: _password,
+  userId: _userId,
+  fileRequestId: _fileRequestId,
+  ...fileDeleteColumns
+} = getColumns(files);
 
 export const filePasswordExtra = {
   password: (file: typeof files) => isNotNull(file.password).mapWith(Boolean).as('password'),
@@ -28,6 +33,15 @@ const fileOwnerRelations = {
   ...fileRelations,
   user: { columns: { id: true, role: true } },
 } as const;
+
+export function isCompleteFile(file: typeof files, userId: string) {
+  const incompleteIds = db
+    .select({ id: sql<string>`${incompleteFiles.metadata}->'file'->>'id'` })
+    .from(incompleteFiles)
+    .where(and(eq(incompleteFiles.userId, userId), ne(incompleteFiles.status, 'COMPLETE')));
+
+  return notInArray(file.id, incompleteIds);
+}
 
 export async function lockFiles(client: DbClient) {
   await client.execute(sql`lock table ${files} in share row exclusive mode`);
@@ -85,6 +99,10 @@ export function formatFiles<T extends Partial<File>>(rows: T[]): T[] {
   return rows;
 }
 
+export function formatPublicFiles<T extends Partial<File>>(rows: T[], folderId: string | null = null) {
+  return formatFiles(rows).map((file) => ({ ...file, folderId, uploaderName: null, uploaderNote: null }));
+}
+
 export const fileSchema = createSelectSchema(files, {
   createdAt: (schema) => z.union([schema, z.string()]),
   updatedAt: (schema) => z.union([schema, z.string()]),
@@ -93,7 +111,7 @@ export const fileSchema = createSelectSchema(files, {
   password: z.boolean().nullable().optional(),
   anonymous: (schema) => schema.optional(),
 })
-  .omit({ userId: true })
+  .omit({ userId: true, fileRequestId: true })
   .extend({
     thumbnail: z.object({ path: z.string() }).nullable(),
     tags: z.array(tagSchema).optional(),

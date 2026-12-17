@@ -26,25 +26,22 @@ function Form({ data, isLoading }: { data: Response['/api/server/settings']; isL
     initialValues: {
       httpWebhookOnUpload: data.settings.httpWebhookOnUpload,
       httpWebhookOnShorten: data.settings.httpWebhookOnShorten,
+      httpWebhookOnFileRequest: data.settings.httpWebhookOnFileRequest,
     },
     enhanceGetInputProps: (payload) => ({
-      disabled: data.tampered.includes(payload.field) || false,
+      disabled: data.tampered.includes(payload.field),
     }),
   });
 
-  const onSubmit = async (values: typeof form.values) => {
-    for (const key in values) {
-      if ((values[key as keyof typeof form.values] as string)?.trim() === '') {
-        // @ts-ignore
-        values[key as keyof typeof form.values] = null;
-      } else {
-        // @ts-ignore
-        values[key as keyof typeof form.values] = (values[key as keyof typeof form.values] as string)?.trim();
-      }
-    }
-
-    return settingsOnSubmit(navigate, form)(values);
-  };
+  const onSubmit = (values: typeof form.values) =>
+    settingsOnSubmit(
+      navigate,
+      form,
+    )({
+      httpWebhookOnUpload: values.httpWebhookOnUpload?.trim() || null,
+      httpWebhookOnShorten: values.httpWebhookOnShorten?.trim() || null,
+      httpWebhookOnFileRequest: values.httpWebhookOnFileRequest?.trim() || null,
+    });
 
   return (
     <form onSubmit={form.onSubmit(onSubmit)}>
@@ -61,6 +58,13 @@ function Form({ data, isLoading }: { data: Response['/api/server/settings']; isL
           description={t('httpWebhook.onShorten.description')}
           placeholder='https://example.com/shorten'
           {...form.getInputProps('httpWebhookOnShorten')}
+        />
+
+        <TextInput
+          label={t('httpWebhook.onFileRequest.label')}
+          description={t('httpWebhook.onFileRequest.description')}
+          placeholder='https://example.com/file-request'
+          {...form.getInputProps('httpWebhookOnFileRequest')}
         />
       </Stack>
 

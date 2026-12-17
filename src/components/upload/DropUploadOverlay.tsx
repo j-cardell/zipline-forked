@@ -60,7 +60,9 @@ export default function DropUploadOverlay({
 
   const doUpload = useCallback(
     async (droppedFiles: File[], targetFolder: string | null | undefined) => {
-      const folder = targetFolder ?? undefined;
+      // Upstream routes the upload folder through ephemeral.folderId; keep the fork's
+      // precedence (explicit drop-target folder wins, else fall back to the stored one).
+      const uploadEphemeral = targetFolder ? { ...ephemeral, folderId: targetFolder } : ephemeral;
 
       const maxBytes = config.chunks.enabled && bytes(config.chunks.max);
       const partialUploads: File[] = maxBytes ? droppedFiles.filter((file) => file.size >= maxBytes) : [];
@@ -77,8 +79,8 @@ export default function DropUploadOverlay({
             clipboard,
             clearEphemeral,
             options,
-            ephemeral,
-            folder,
+            ephemeral: uploadEphemeral,
+            maxFiles: config.files.maxFilesPerUpload,
           });
         }
 
@@ -88,9 +90,8 @@ export default function DropUploadOverlay({
             setLoading,
             setProgress,
             options,
-            ephemeral,
+            ephemeral: uploadEphemeral,
             config,
-            folder,
           });
         }
 

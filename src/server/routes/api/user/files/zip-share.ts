@@ -78,9 +78,7 @@ export default typedPlugin(
           const n = typeof file.size === 'bigint' ? Number(file.size) : Number(file.size);
           return acc + n;
         }, 0);
-        const quotaCheck = await checkQuota(req.user, totalSize, 1);
-        if (quotaCheck !== true)
-          throw new ApiError(5002, typeof quotaCheck === 'string' ? quotaCheck : undefined);
+        await checkQuota(req.user, totalSize, 1);
 
         const folderName = 'zip shares';
         let [folder] = await db
