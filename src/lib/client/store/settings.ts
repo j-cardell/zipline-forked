@@ -40,8 +40,8 @@ const defaultSettings: SettingsStore['settings'] = {
   homeShowRecents: true,
   homeShowActivity: true,
   homeShowTypes: true,
-  fileDropBehavior: 'review',
-  filePasteBehavior: 'review',
+  fileDropBehavior: 'upload', // fork
+  filePasteBehavior: 'upload', // fork
   language: '',
 };
 

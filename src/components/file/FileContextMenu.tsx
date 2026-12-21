@@ -33,6 +33,8 @@ import {
   viewFile,
 } from './actions';
 import EditFileDetailsModal from './DashboardFile/EditFileDetailsModal';
+import { openShareModal } from '@/components/fork/ShareFileModal';
+import { IconShare } from '@tabler/icons-react';
 
 const stop = (fn: () => void) => (event: React.MouseEvent) => {
   event.stopPropagation();
@@ -218,6 +220,10 @@ export default function FileContextMenu({
           </Menu.Item>
           <Menu.Item leftSection={<IconDownload size='1rem' />} onClick={stop(run(() => downloadFile(file)))}>
             {t('common:actions.download')}
+          </Menu.Item>
+          {/* fork */}
+          <Menu.Item leftSection={<IconShare size='1rem' />} onClick={stop(run(() => openShareModal(file)))}>
+            Share
           </Menu.Item>
 
           {!reduce && (

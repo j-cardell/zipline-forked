@@ -15,7 +15,7 @@ import { Link } from 'react-router-dom';
 import PendingFilesModal from './PendingFilesModal';
 import TagsModal from './tags/TagsModal';
 import FavoriteFiles from './views/FavoriteFiles';
-import Files from './views/FilesGridView';
+import Files from '@/components/fork/FilesGrid'; // fork: replaces ./views/FilesGridView
 import FileTable from './views/FilesTableView';
 
 export type DashboardFilesModals = {

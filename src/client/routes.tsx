@@ -65,6 +65,9 @@ export const router = createBrowserRouter([
                   { path: 'requests', lazy: () => import('./pages/dashboard/requests') },
                   { path: 'upload/file', lazy: () => import('./pages/dashboard/upload/file') },
                   { path: 'upload/text', lazy: () => import('./pages/dashboard/upload/text') },
+                  // fork
+                  { path: 'shares', lazy: () => import('./pages/dashboard/fork/shares') },
+                  { path: 'upload/import-dir', lazy: () => import('./pages/dashboard/fork/import-dir') },
 
                   // admin routes
                   {

@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useShallow } from 'zustand/shallow';
 import FileUploadProvider, { useFileUpload } from './FileUploadProvider';
+import { uploadHere } from '@/components/fork/uploadHere';
 
 export default function DashboardUpload({ children }: { children: React.ReactNode }) {
   return (
@@ -35,9 +36,9 @@ function DashboardUploadCapture({ children }: { children: React.ReactNode }) {
     (files: File[], behavior: UploadBehavior) => {
       if (isUploadPage || files.length === 0 || behavior === 'disabled') return;
 
-      setFiles((prev) => [...files, ...prev]);
+      if (behavior !== 'upload') setFiles((prev) => [...files, ...prev]); // fork: uploadHere queues them itself
       if (behavior === 'upload') {
-        upload(files);
+        uploadHere(files, setFiles, upload); // fork: stay on this page, pick a folder if none is on screen
       } else {
         showNotification({
           title: t('global.queued', { count: files.length }),

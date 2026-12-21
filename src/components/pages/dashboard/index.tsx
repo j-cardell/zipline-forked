@@ -24,7 +24,7 @@ import { Link } from 'react-router-dom';
 import useSWR from 'swr';
 
 const ActivityChart = lazy(() => import('./parts/ActivityChart'));
-const Recents = lazy(() => import('./parts/Recents'));
+const Recents = lazy(() => import('@/components/fork/FilesGrid')); // fork: full grid instead of ./parts/Recents
 
 export default function DashboardHome() {
   const { t } = useTranslation(['dashboard', 'layout']);

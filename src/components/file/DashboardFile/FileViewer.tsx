@@ -38,6 +38,8 @@ import DashboardFileType from '../DashboardFileType';
 import { copyFile, deleteFile, downloadFile, favoriteFile, viewFile } from '../actions';
 import EditFileDetailsModal from './EditFileDetailsModal';
 import FileFolderPicker from './FileFolderPicker';
+import { openShareModal } from '@/components/fork/ShareFileModal';
+import { IconShare } from '@tabler/icons-react';
 import FileStats from './FileStats';
 import FileTags, { useFileTags } from './FileTags';
 
@@ -151,7 +153,6 @@ export default function FileViewer({
           />
         </>
       )}
-
       <ActionButton
         Icon={IconInfoCircle}
         onClick={() => setInfoOpen((v) => !v)}
@@ -179,6 +180,7 @@ export default function FileViewer({
         onClick={() => downloadFile(file)}
         tooltip={t('common:actions.download')}
       />
+      <ActionButton Icon={IconShare} onClick={() => openShareModal(file)} tooltip='Share' /> {/* fork */}
     </ActionIcon.Group>
   ) : null;
 

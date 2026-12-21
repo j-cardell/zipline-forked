@@ -29,6 +29,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
 import FilesGridView from '../files/views/FilesGridView';
+import { useShowFolder } from '@/components/fork/currentFolder';
 import FilesTableView from '../files/views/FilesTableView';
 import { mutateFolder } from './actions';
 import FolderGridView from './views/FolderGridView';
@@ -50,6 +51,7 @@ export default function DashboardFolders() {
   }, [location.pathname]);
 
   const currentFolderId = folderPath.length > 0 ? folderPath[folderPath.length - 1] : null;
+  useShowFolder(currentFolderId); // fork: drop/paste uploads go into the open folder
 
   const {
     data: currentFolder,

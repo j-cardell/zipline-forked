@@ -1,0 +1,39 @@
+.rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.row {
+  display: flex;
+}
+
+.cell {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--mantine-radius-md);
+}
+
+/* make whatever DashboardFile renders fill the cell */
+.cell :global(.mantine-Card-root),
+.cell :global(.mantine-Card-root) > * {
+  height: 100%;
+  width: 100%;
+}
+
+.cell img,
+.cell video {
+  width: 100% !important;
+  height: 100% !important;
+  max-height: none !important;
+  object-fit: cover;
+}
+
+.selected::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 3px solid var(--mantine-primary-color-filled);
+  border-radius: var(--mantine-radius-md);
+  pointer-events: none;
+}

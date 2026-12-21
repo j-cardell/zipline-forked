@@ -623,3 +623,31 @@ export const filesToTags = pgTable(
 
 export type Zipline = typeof zipline.$inferSelect;
 export type Thumbnail = typeof thumbnails.$inferSelect;
+
+// fork: per-file share links (private-by-default files), see src/fork/
+export const fileShares = pgTable(
+  'FileShare',
+  {
+    id: id(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    token: text().notNull(),
+    fileId: text()
+      .notNull()
+      .references(() => files.id, {
+        name: 'file_share_file_id_fkey',
+        onDelete: 'cascade',
+        onUpdate: 'cascade',
+      }),
+    expiresAt: timestamp({ precision: 3, mode: 'date', withTimezone: true }),
+    maxViews: integer(),
+    views: integer().default(0).notNull(),
+    password: text(), // unused, kept so the existing table matches
+  },
+  (table) => [
+    primaryKey({ name: 'file_share_pkey', columns: [table.id] }),
+    uniqueIndex('file_share_token_key').on(table.token),
+    index('file_share_file_id_idx').on(table.fileId),
+    index('file_share_token_idx').on(table.token),
+  ],
+);

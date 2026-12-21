@@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next';
 import fileIcon from '../fileIcon';
 import FileZoomModal from './FileZoomModal';
 import FullscreenFrame from './FullscreenFrame';
+import { isLetterboxClick } from '@/components/fork/letterbox';
 import useFileContents from './useFileContent';
 import useFileUrls, { isDbFile } from './useFileUrls';
 
@@ -47,7 +48,7 @@ function FullscreenSizedMedia({
   return (
     <Box
       onClick={(event) => {
-        if (event.target === event.currentTarget) onBackdropClick?.();
+        if (event.target === event.currentTarget || isLetterboxClick(event)) onBackdropClick?.(); // fork
       }}
       style={{
         flex: 1,

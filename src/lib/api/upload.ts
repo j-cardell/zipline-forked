@@ -9,11 +9,13 @@ import { config } from '../config';
 import { Config } from '../config/validate';
 import { sanitizeFilename } from '../fs';
 import { formatFileName } from '../uploader/formatFileName';
+import { randomCharacters } from '../random';
 import { parseHeaders, type UploadOptions } from '../uploader/parseHeaders';
 import { guess, normalizeMimetype } from '../mimes';
 import { log } from '../logger';
 import { ApiError } from './errors';
 import { partialReservations } from './partial';
+import { codeMimetype } from '@/fork/codeMime';
 
 export { getExtension } from '../fs';
 
@@ -153,14 +155,19 @@ export async function getFilename(
 
     let existing = await fileNameExists(`${fileName}${extension}`, client);
 
-    if (existing && (override || format === 'name')) {
+    if (existing && override) {
       throw 'file with the same name already exists';
     }
 
     let dateIncrement = 1;
+    const baseName = fileName;
 
     while (existing) {
-      fileName = formatFileName(format, originalName, dateIncrement++);
+      // fork: a taken name gets a short random suffix instead of failing the upload
+      fileName =
+        format === 'name'
+          ? `${baseName}-${randomCharacters(4).toLowerCase()}`
+          : formatFileName(format, originalName, dateIncrement++);
       if (!fileName) throw 'invalid file name';
 
       existing = await fileNameExists(`${fileName}${extension}`, client);
@@ -205,7 +212,7 @@ export async function resolveUploadMimetype(
   const declaredMimetype = normalizeMimetype(originalMimetype) ?? 'application/octet-stream';
   const assumedMimetype = config.files.assumeMimetypes ? normalizeMimetype(await guess(extension, '')) : null;
   const assumed = assumedMimetype !== null;
-  const resolvedMimetype = assumedMimetype ?? declaredMimetype;
+  const resolvedMimetype = (await codeMimetype(extension)) ?? assumedMimetype ?? declaredMimetype; // fork
   const enforced = enforceMimetypePolicy(resolvedMimetype, context);
 
   return { ...enforced, assumed };

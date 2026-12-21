@@ -15,6 +15,7 @@ import { generateOpenApiSpec } from './startup/openapi';
 import { registerPlugins } from './startup/plugins';
 import { registerRoutes } from './startup/routes';
 import { startTasks } from './startup/tasks';
+import { registerFork } from '@/fork';
 
 const MODE = process.env.NODE_ENV || 'production';
 const logger = log('server');
@@ -71,6 +72,7 @@ async function main() {
   }).withTypeProvider<ZodTypeProvider>();
 
   await registerPlugins(server);
+  await registerFork(server);
   registerHandlers(server, MODE);
   await registerRoutes(server, MODE);
 

@@ -57,6 +57,7 @@ import ConfigProvider from './ConfigProvider';
 import LanguageSelect from './LanguageSelect';
 import VersionBadge from './VersionBadge';
 import DashboardUpload from './upload/DashboardUpload';
+import { withForkLinks } from './fork/navLinks';
 import { SETTINGS_EXTERNAL_LINKS } from './pages/serverSettings';
 
 type NavLinks = {
@@ -436,7 +437,7 @@ export default function Layout() {
 
             <ScrollArea mah='calc(100vh - 200px)'>
               {renderLinks(
-                buildNavLinks(t),
+                withForkLinks(buildNavLinks(t)), // fork: Shares + Import Directory
                 location.pathname,
                 user as Response['/api/user']['user'],
                 config,
