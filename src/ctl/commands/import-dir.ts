@@ -1,10 +1,12 @@
 import { bytes } from '@/lib/bytes';
-import { config, reloadSettings } from '@/lib/config';
+import { config, reloadSettings, sharesRootRoute } from '@/lib/config';
 import { db } from '@/lib/db';
+import { importFiles } from '@/lib/db/models/file';
 import { getOwnedFolder } from '@/lib/db/models/folder';
 import { files, users } from '@/lib/db/schema';
+import { isFsError } from '@/lib/fs';
 import { guess } from '@/lib/mimes';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { statSync } from 'fs';
 import { mkdir, readdir } from 'fs/promises';
 import { join, parse, resolve } from 'path';
@@ -72,11 +74,14 @@ export async function importDir(
     });
   }
 
+  let created: { id: string }[] = [];
   if (!skipDb) {
-    let created: { id: string }[] = [];
     if (data.length) {
-      const insertedFiles = await db.insert(files).values(data).returning({ id: files.id });
-      created = insertedFiles;
+      created =
+        sharesRootRoute() || config.files.extensionlessUrls
+          ? await importFiles(data)
+          : await db.insert(files).values(data).returning({ id: files.id });
+      if (!created.length) throw new Error('A file name is already in use. No files imported.');
     }
     console.log(`Inserted ${created.length} files into the database.`);
   }
@@ -101,10 +106,18 @@ export async function importDir(
 
     const start = process.hrtime();
 
-    await datasource.put(data[i].name, join(fullPath, filenames[i]), {
-      mimetype: data[i].type ?? 'application/octet-stream',
-      noDelete: true,
-    });
+    try {
+      await datasource.put(data[i].name, join(fullPath, filenames[i]), {
+        mimetype: data[i].type ?? 'application/octet-stream',
+        noDelete: true,
+      });
+    } catch (error) {
+      if (created.length && isFsError(error, 'EEXIST')) {
+        const ids = created.map((file) => file.id);
+        await db.delete(files).where(and(inArray(files.id, ids), inArray(files.name, filenames.slice(i))));
+      }
+      throw error;
+    }
 
     const diff = process.hrtime(start);
 

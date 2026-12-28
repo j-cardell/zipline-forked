@@ -7,6 +7,7 @@ import { db } from '@/lib/db';
 import {
   File,
   fileColumns,
+  fileNamesExist,
   fileRelations,
   fileSchema,
   getFile,
@@ -15,13 +16,14 @@ import {
   type FileUpdate,
 } from '@/lib/db/models/file';
 import { files, filesToTags, tags } from '@/lib/db/schema';
+import { isFsError } from '@/lib/fs';
 import { log } from '@/lib/logger';
 import { canInteract } from '@/lib/role';
 import { zValidatePath } from '@/lib/validation';
 import { userMiddleware } from '@/server/middleware/user';
 import typedPlugin from '@/server/typedPlugin';
 import z from 'zod';
-import { and, eq, inArray, ne } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 
 export type ApiUserFilesIdResponse = File;
 
@@ -137,12 +139,7 @@ export default typedPlugin(
             currentName = current.name;
 
             if (req.body.name !== currentName) {
-              const [existing] = await tx
-                .select({ id: files.id })
-                .from(files)
-                .where(and(eq(files.name, req.body.name), ne(files.id, file.id)))
-                .limit(1);
-              if (existing) throw new ApiError(1014);
+              if (await fileNamesExist([req.body.name], tx, file.id)) throw new ApiError(1014);
 
               data.name = req.body.name;
             }
@@ -178,6 +175,7 @@ export default typedPlugin(
             try {
               await datasource.rename(currentName, data.name);
             } catch (error) {
+              if (isFsError(error, 'EEXIST')) throw new ApiError(1014);
               logger.error('Failed to rename file in datasource', { error });
               throw new ApiError(6002);
             }

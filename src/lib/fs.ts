@@ -19,6 +19,12 @@ const commonDoubleExts = [
   // feel free to PR more
 ];
 
+export function isFsError(error: unknown, ...codes: string[]): boolean {
+  return (
+    error instanceof Error && 'code' in error && typeof error.code === 'string' && codes.includes(error.code)
+  );
+}
+
 export async function exists(path: PathLike): Promise<boolean> {
   try {
     await access(path);
@@ -36,6 +42,10 @@ export function getExtension(filename: string, override?: string) {
   );
 
   return doubleExtension ? filename.slice(-doubleExtension.length) : extname(filename);
+}
+
+export function getFileStem(name: string) {
+  return name.split('.', 1)[0] || name;
 }
 
 export function isThumbnail(name: string): boolean {

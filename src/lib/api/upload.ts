@@ -1,5 +1,8 @@
+import { datasource } from '@/lib/datasource';
+import { LocalDatasource } from '@/lib/datasource/Local';
 import { db, type DbClient } from '@/lib/db';
 import { files, users } from '@/lib/db/schema';
+import { fileNamesExist } from '@/lib/db/models/file';
 import { getFileRequestUploadContext } from '@/lib/db/models/fileRequest';
 import { getFolderMetadata } from '@/lib/db/models/folder';
 import { getUser, type User } from '@/lib/db/models/user';
@@ -136,9 +139,9 @@ export function getDomain(
   return base + (hostDomain ?? 'localhost');
 }
 
-async function fileNameExists(name: string, client: DbClient) {
-  const rows = await client.select({ id: files.id }).from(files).where(eq(files.name, name)).limit(1);
-  return rows.length > 0;
+async function fileNameInUse(name: string, client: DbClient) {
+  if (await fileNamesExist([name], client)) return true;
+  return datasource instanceof LocalDatasource && datasource.exists(name);
 }
 
 export async function getFilename(
@@ -153,24 +156,18 @@ export async function getFilename(
 
     if (!fileName) throw 'invalid file name';
 
-    let existing = await fileNameExists(`${fileName}${extension}`, client);
-
-    if (existing && override) {
-      throw 'file with the same name already exists';
-    }
-
     let dateIncrement = 1;
     const baseName = fileName;
 
-    while (existing) {
+    while (await fileNameInUse(`${fileName}${extension}`, client)) {
+      if (override) throw 'file with the same name already exists';
+
       // fork: a taken name gets a short random suffix instead of failing the upload
       fileName =
         format === 'name'
           ? `${baseName}-${randomCharacters(4).toLowerCase()}`
           : formatFileName(format, originalName, dateIncrement++);
       if (!fileName) throw 'invalid file name';
-
-      existing = await fileNameExists(`${fileName}${extension}`, client);
     }
 
     if (`${fileName}${extension}`.toLowerCase().startsWith('.thumbnail'))
