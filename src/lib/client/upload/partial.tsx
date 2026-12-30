@@ -6,6 +6,7 @@ import { notifications } from '@mantine/notifications';
 import { IconFileUpload, IconFileXFilled } from '@tabler/icons-react';
 import { applyUploadHeaders, handleUploadResponse, UploadHandlers, UploadHeadersOptions } from './shared';
 import { UploadProgress } from './useProgress';
+import { watchProcessing } from '@/components/fork/watchProcessing';
 
 export function progressTracker(size: number) {
   const alpha = 0.2;
@@ -187,6 +188,7 @@ export async function uploadPartialFiles(
       setProgress({ percent: isLastFile ? 100 : 0, remaining: 0, speed: 0 });
     }
 
+    if (!fileRequest) void watchProcessing(uploadedFiles.map((f) => f.id)); // fork: processing progress popup
     return uploadedFiles.length ? { files: uploadedFiles } : null;
   } finally {
     setLoading?.(false);
